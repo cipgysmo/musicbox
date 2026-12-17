@@ -25,7 +25,7 @@ RUN case "${TARGETARCH}" in \
         *) echo "unsupported architecture: ${TARGETARCH}" && exit 1 ;; \
     esac \
     && curl -fsSL -o /tmp/deno.zip \
-        "https://github.com/denoland/deno/releases/download/${DENO_VERSION}/deno-${DENO_VERSION}-linux-${DENO_ARCH}.zip" \
+        "https://github.com/denoland/deno/releases/download/${DENO_VERSION}/deno-${DENO_ARCH}-unknown-linux-gnu.zip" \
     && unzip -o /tmp/deno.zip -d /usr/local/bin \
     && chmod +x /usr/local/bin/deno \
     && rm /tmp/deno.zip \
