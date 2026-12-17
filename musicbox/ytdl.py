@@ -31,6 +31,9 @@ FIELD_MAP = {
 
 TOKEN_RE = re.compile(r"\{([A-Za-z0-9_]+)\}")
 
+# Formats that can actually carry embedded cover art (yt-dlp errors out otherwise).
+ART_CAPABLE = {"m4a", "mp3", "opus", "flac", "copy"}
+
 FORMAT_SPECS = {
     #  fmt:   (source format selector,           extract codec, format_sort)
     # NOTE: yt-dlp only accepts field[:detail] sort specs; bare names like "aac" are rejected.
@@ -287,9 +290,12 @@ def build_opts(
     # Order matters: FFmpegMetadata re-muxes and will drop an embedded cover if it runs last.
     pps.append({"key": "FFmpegMetadata", "add_chapters": True})
     if embed_thumbnail:
-        opts["writethumbnail"] = True
-        pps.append({"key": "FFmpegThumbnailsConvertor", "format": "jpg"})
-        pps.append({"key": "EmbedThumbnail", "already_have_thumbnail": False})
+        if fmt in ART_CAPABLE:
+            opts["writethumbnail"] = True
+            pps.append({"key": "FFmpegThumbnailsConvertor", "format": "jpg"})
+            pps.append({"key": "EmbedThumbnail", "already_have_thumbnail": False})
+        else:
+            log("warn", f"{fmt} cannot hold cover art - skipping thumbnail embedding")
     opts["postprocessors"] = pps
 
     if smart_tags:

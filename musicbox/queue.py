@@ -226,10 +226,13 @@ class QueueManager:
         self._persist(job)
         self._touch()
 
+        last_error = {"message": ""}
+
         def on_log(level: str, message: str) -> None:
             self._log(job, level, message)
             if level == "error" and message.upper().lstrip().startswith("ERROR"):
                 job.failed_items += 1
+                last_error["message"] = message
             self._touch()
 
         def on_progress(data: dict) -> None:
@@ -267,6 +270,14 @@ class QueueManager:
                 self.store.record(entry["video_id"], dest.id, entry)
             self._touch()
 
+        # yt-dlp's ignoreerrors mode can swallow DownloadCancelled, so track it ourselves.
+        cancel_seen = threading.Event()
+
+        def cancelled() -> bool:
+            if job.cancel_requested:
+                cancel_seen.set()
+            return job.cancel_requested
+
         opts = ytdl.build_opts(
             self.cfg,
             dest,
@@ -280,7 +291,7 @@ class QueueManager:
             skip_existing=job.options.skip_existing,
             playlist_items=job.options.playlist_items,
             log=on_log,
-            progress=ytdl.make_progress_hook(on_progress, lambda: job.cancel_requested),
+            progress=ytdl.make_progress_hook(on_progress, cancelled),
         )
 
         attempts = max(1, self.cfg.retries_per_job)
@@ -298,11 +309,10 @@ class QueueManager:
                 retcode = ydl._download_retcode
                 break
             except yt_dlp.utils.DownloadCancelled:
-                job.cancel_requested = False
-                job.status = "cancelled"
-                self._log(job, "warn", "Cancelled.")
-                return
+                cancel_seen.set()
             except yt_dlp.utils.DownloadError as exc:
+                if cancel_seen.is_set():
+                    break
                 message = ytdl._clean(str(exc))
                 # YouTube intermittently answers 403/5xx; retry the whole job if nothing landed yet.
                 if attempt < attempts and not job.done_items and _is_transient(message):
@@ -315,11 +325,17 @@ class QueueManager:
                 self._log(job, "error", job.error)
                 return
 
+        if cancel_seen.is_set():
+            job.cancel_requested = False
+            job.status = "cancelled"
+            self._log(job, "warn", "Cancelled.")
+            return
         if retcode and not job.done_items:
             job.status = "error"
-            job.error = f"yt-dlp exited with code {retcode}"
+            job.error = last_error["message"] or f"yt-dlp exited with code {retcode}"
         elif job.failed_items or retcode:
             job.status = "partial"
+            job.error = job.error or last_error["message"] or f"{job.failed_items} item(s) failed"
         else:
             job.status = "done"
 
