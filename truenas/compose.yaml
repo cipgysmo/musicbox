@@ -1,0 +1,94 @@
+name: musicbox
+
+# ─────────────────────────────────────────────────────────────────────────────
+# TrueNAS SCALE (24.10 Electric Eel or newer)
+# Apps → Discover Apps → ⋮ → Install via YAML → paste this whole file.
+#
+# BEFORE PASTING, EDIT THESE THREE THINGS:
+#   1. MUSICBOX_TOKEN  → a long random string (this is the web UI / WebDAV password)
+#   2. the /mnt/tank/Music/youtube host path → your real dataset path
+#      (TrueNAS UI: Shares → SMB → "Music" shows the dataset path; append /youtube)
+#   3. TZ → your timezone
+#
+# The dataset must be writable by the TrueNAS "apps" user (uid/gid 568).
+# Datasets → Music/youtube → Permissions (Edit ACL) → add "apps" with Write,
+# or in the TrueNAS shell:  chown -R apps:apps /mnt/tank/Music/youtube
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  musicbox:
+    image: ghcr.io/cipgysmo/musicbox:latest
+    restart: unless-stopped
+    # Run as the TrueNAS apps user so new files match your SMB ACLs.
+    user: "568:568"
+    # Host networking: the UI is then simply http://<truenas-ip>:8756
+    # (port mapping is disabled in this mode; see the bridge alternative below)
+    network_mode: host
+
+    environment:
+      TZ: Europe/Bucharest
+
+      # ---- where things live inside the container ----
+      MUSICBOX_DATA: /data/state
+      MUSICBOX_LIBRARY: /data/music
+      MUSICBOX_DESTINATIONS: '[{"id":"music","name":"Music share","path":"/data/music"}]'
+
+      # ---- web UI / API / WebDAV ----
+      MUSICBOX_HOST: 0.0.0.0
+      MUSICBOX_PORT: "8756"
+      MUSICBOX_TOKEN: "CHANGE-ME-to-a-long-random-string"
+
+      # ---- download defaults (all overridable per job in the UI) ----
+      MUSICBOX_FORMAT: m4a          # m4a | mp3 | opus | flac | wav | copy
+      MUSICBOX_QUALITY: "192"       # kbps
+      MUSICBOX_NAMING: "{artist}/{album}/{title}"
+      MUSICBOX_CONCURRENCY: "2"     # parallel downloads
+      MUSICBOX_NORMALIZE: "false"   # loudness normalisation
+      MUSICBOX_SMART_TAGS: "true"   # "Artist - Title" → real tags
+
+    volumes:
+      # EDIT ME: the folder inside your SMB share that should receive the music
+      - /mnt/tank/Music/youtube:/data/music
+      # EDIT ME: app state (queue, download archive, config). Small folder.
+      - /mnt/tank/apps/musicbox:/data/state
+
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges
+
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: "1073741824"
+
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8756/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ALTERNATIVE: bridge networking (if you prefer an explicit port map)
+# remove `network_mode: host` and add:
+#
+#    ports:
+#      - "8756:8756"
+#
+# ALTERNATIVE: build the image on the NAS instead of pulling it
+# replace the `image:` line with:
+#
+#    build:
+#      context: https://github.com/cipgysmo/musicbox.git
+#
+# ALTERNATIVE: a second destination (another dataset/share)
+# add a mount and list it in MUSICBOX_DESTINATIONS, e.g.
+#
+#    volumes:
+#      - /mnt/tank/Music/youtube:/data/music
+#      - /mnt/tank/Other/picks:/data/picks
+#    environment:
+#      MUSICBOX_DESTINATIONS: '[{"id":"music","name":"Music share","path":"/data/music"},{"id":"picks","name":"Second share","path":"/data/picks","retention_days":30}]'
+# ─────────────────────────────────────────────────────────────────────────────

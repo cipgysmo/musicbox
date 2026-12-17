@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>musicbox</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎵</text></svg>">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">🎵</span>
+    <div>
+      <strong>musicbox</strong>
+      <span class="sub" id="versionTag">YouTube → your library</span>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button data-view="fetch" class="active">Fetch</button>
+    <button data-view="queue">Queue <span class="pill" id="queueCount">0</span></button>
+    <button data-view="library">Library</button>
+    <button data-view="subs">Playlists</button>
+    <button data-view="settings">Settings</button>
+  </nav>
+  <div class="hstatus" id="hstatus"></div>
+</header>
+
+<div class="gate" id="gate" hidden>
+  <div class="card gate-card">
+    <h2>Access token</h2>
+    <p class="muted">This musicbox instance is protected. The token is the <code>MUSICBOX_TOKEN</code> you set on the NAS (or the one printed in the app logs on first start).</p>
+    <input id="tokenInput" type="password" placeholder="token" autocomplete="off">
+    <button id="tokenGo" class="primary">Unlock</button>
+    <p class="err" id="tokenErr"></p>
+  </div>
+</div>
+
+<main id="main" hidden>
+
+  <!-- ============ FETCH ============ -->
+  <section class="view active" id="view-fetch">
+    <div class="card">
+      <div class="row space">
+        <h2>Download</h2>
+        <label class="switch"><input type="checkbox" id="searchMode"><span>Search YouTube instead of URL</span></label>
+      </div>
+      <textarea id="targets" rows="4" spellcheck="false"
+        placeholder="Paste a YouTube video or playlist URL (one per line)&#10;https://www.youtube.com/watch?v=...&#10;https://www.youtube.com/playlist?list=..."></textarea>
+      <div class="row wrap controls">
+        <label>Destination
+          <select id="dlDest"></select>
+        </label>
+        <label>Format
+          <select id="dlFormat">
+            <option value="m4a">AAC / m4a (best for iPhone)</option>
+            <option value="mp3">MP3 (works everywhere, incl. old iPods)</option>
+            <option value="opus">Opus (small, limited iOS support)</option>
+            <option value="flac">FLAC (upsampled from lossy — big, no quality gain)</option>
+            <option value="wav">WAV (upsampled — big)</option>
+            <option value="copy">Original stream (no re-encode)</option>
+          </select>
+        </label>
+        <label>Bitrate
+          <select id="dlQuality">
+            <option>128</option><option>192</option><option>256</option><option>320</option>
+          </select>
+        </label>
+        <label class="switch"><input type="checkbox" id="dlNormalize"><span>Loudness normalise</span></label>
+        <label class="switch"><input type="checkbox" id="dlSmartTags" checked><span>Split “Artist - Title”</span></label>
+        <label class="switch"><input type="checkbox" id="dlSplit"><span>Split chapters into tracks</span></label>
+        <div class="grow"></div>
+        <button id="probeBtn">Look up first</button>
+        <button id="addBtn" class="primary">Add to queue</button>
+      </div>
+      <p class="hint">Re-adding something you already have is a no-op: each destination keeps a download archive, so playlists can be re-fetched safely.</p>
+    </div>
+
+    <div class="card" id="preview" hidden>
+      <div class="row space">
+        <h2 id="previewTitle">Preview</h2>
+        <span class="muted" id="previewMeta"></span>
+      </div>
+      <div class="list" id="previewList"></div>
+    </div>
+  </section>
+
+  <!-- ============ QUEUE ============ -->
+  <section class="view" id="view-queue">
+    <div class="card">
+      <div class="row space">
+        <h2>Queue</h2>
+        <span class="muted" id="queueSummary"></span>
+      </div>
+      <div id="jobList" class="stack"></div>
+    </div>
+  </section>
+
+  <!-- ============ LIBRARY ============ -->
+  <section class="view" id="view-library">
+    <div class="card">
+      <div class="row wrap controls">
+        <h2>Library</h2>
+        <select id="libDest"></select>
+        <input id="libSearch" placeholder="Search titles…">
+        <button id="libRefresh">Refresh</button>
+        <div class="grow"></div>
+        <span class="muted" id="libSummary"></span>
+      </div>
+      <div id="libList" class="stack"></div>
+    </div>
+  </section>
+
+  <!-- ============ SUBSCRIPTIONS ============ -->
+  <section class="view" id="view-subs">
+    <div class="card">
+      <h2>Auto-follow playlists</h2>
+      <p class="muted">musicbox re-checks these on a schedule and grabs only tracks it has not downloaded before.</p>
+      <div class="row wrap controls">
+        <input id="subUrl" placeholder="Playlist URL" class="grow">
+        <select id="subDest"></select>
+        <label>Every
+          <select id="subInterval">
+            <option value="60">1 h</option>
+            <option value="180" selected>3 h</option>
+            <option value="720">12 h</option>
+            <option value="1440">1 d</option>
+            <option value="10080">7 d</option>
+          </select>
+        </label>
+        <button id="subAdd" class="primary">Follow</button>
+      </div>
+    </div>
+    <div class="card">
+      <div id="subList" class="stack"></div>
+    </div>
+  </section>
+
+  <!-- ============ SETTINGS ============ -->
+  <section class="view" id="view-settings">
+    <div class="card">
+      <h2>Defaults</h2>
+      <div class="grid">
+        <label>Destination <select id="setDest"></select></label>
+        <label>Format <select id="setFormat">
+          <option value="m4a">m4a</option><option value="mp3">mp3</option>
+          <option value="opus">opus</option><option value="flac">flac</option>
+          <option value="wav">wav</option><option value="copy">copy</option>
+        </select></label>
+        <label>Bitrate <input id="setQuality" type="number" min="32" max="320" step="32"></label>
+        <label>Parallel downloads <input id="setConcurrency" type="number" min="1" max="8"></label>
+        <label class="span2">Folder / filename template
+          <input id="setNaming" spellcheck="false">
+          <span class="hint">{artist} {album} {title} {track} {year} {id} {playlist} — “{album}” falls back to the playlist name</span>
+        </label>
+        <label class="switch"><input type="checkbox" id="setNormalize"><span>Loudness normalise</span></label>
+        <label class="switch"><input type="checkbox" id="setSmartTags"><span>Split “Artist - Title” into tags</span></label>
+        <label class="switch"><input type="checkbox" id="setThumb"><span>Embed cover art</span></label>
+        <label class="switch"><input type="checkbox" id="setSkip"><span>Skip already-downloaded tracks</span></label>
+        <label class="switch"><input type="checkbox" id="setSplit"><span>Split chaptered mixes into tracks</span></label>
+      </div>
+      <button id="setSave" class="primary">Save defaults</button>
+    </div>
+
+    <div class="card">
+      <div class="row space">
+        <h2>Destinations</h2>
+        <span class="muted">On TrueNAS these are dataset paths mounted into the app</span>
+      </div>
+      <div id="destList" class="stack"></div>
+      <details>
+        <summary>Add destination</summary>
+        <div class="grid">
+          <label>ID <input id="newDestId" placeholder="nas2"></label>
+          <label>Name <input id="newDestName" placeholder="Backup share"></label>
+          <label class="span2">Path (inside the app container) <input id="newDestPath" placeholder="/data/backup"></label>
+          <label>Retention (days, 0 = keep) <input id="newDestRetention" type="number" value="0" min="0"></label>
+          <label>SMB URL (optional, managed mount) <input id="newDestSmb" placeholder="//host/share"></label>
+          <label>SMB user <input id="newDestUser"></label>
+          <label>SMB password <input id="newDestPass" type="password"></label>
+        </div>
+        <button id="destAdd" class="primary">Add destination</button>
+        <p class="hint">Prefer a bind mount of an existing dataset — it is faster and safer than mounting SMB from inside a container.</p>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2>Get it onto your devices</h2>
+      <div class="grid">
+        <label class="span2">iPhone / iPad — Files app (WebDAV)
+          <input id="davUrl" readonly>
+          <span class="hint">Files → ⋯ → Connect to Server → WebDAV. Username: anything, password: your token.</span>
+        </label>
+        <label class="span2">iOS Shortcut (share sheet → download)
+          <input id="shortcutUrl" readonly>
+          <span class="hint">In Shortcuts: “Get Input from Share Sheet” → “Get Contents of URL” (that endpoint with <code>?url=</code> appended) → done. Save it as a share-sheet shortcut and any YouTube link you share gets fetched to the NAS.</span>
+        </label>
+        <label class="span2">SMB share
+          <input id="smbHint" readonly>
+          <span class="hint">The folder is already inside your SMB share, so anything that speaks SMB (iPod via Finder, players, other NAS) sees the files immediately.</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Maintenance</h2>
+      <div class="row wrap">
+        <button id="updateBtn">Update yt-dlp</button>
+        <span class="muted" id="updateStatus"></span>
+      </div>
+      <div class="row wrap controls">
+        <label>Access token <input id="setToken" type="text" spellcheck="false"></label>
+        <button id="tokenSave">Save token</button>
+      </div>
+      <p class="muted" id="sysInfo"></p>
+    </div>
+  </section>
+</main>
+
+<audio id="player" hidden></audio>
+<div id="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

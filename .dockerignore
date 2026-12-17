@@ -1,0 +1,11 @@
+.venv
+__pycache__
+*.pyc
+.git
+.github
+data
+config.yaml
+truenas
+README.md
+*.log
+.DS_Store

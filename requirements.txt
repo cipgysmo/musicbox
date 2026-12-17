@@ -1,0 +1,6 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+yt-dlp>=2025.1.1
+yt-dlp-ejs>=0.2.0
+PyYAML>=6.0
+mutagen>=1.47
