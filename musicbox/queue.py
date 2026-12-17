@@ -291,7 +291,8 @@ class QueueManager:
                 return
             ydl = yt_dlp.YoutubeDL(opts)
             ydl.add_post_processor(ytdl.MetadataPP(ydl), when="before_dl")
-            ydl.add_post_processor(ytdl.RecordPP(ydl, on_record))
+            # 'after_move' = once the file is in its final home, so info['filepath'] is final.
+            ydl.add_post_processor(ytdl.RecordPP(ydl, on_record), when="after_move")
             try:
                 ydl.download([job.url])
                 retcode = ydl._download_retcode
