@@ -4,16 +4,32 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
+# deno is not packaged in Debian, so take the upstream release binary.
+# It is required: YouTube's current JS challenges need a JavaScript runtime.
+ARG DENO_VERSION=v2.9.9
+
 # ffmpeg: audio extraction + tag/thumbnail embedding
-# deno + yt-dlp-ejs: YouTube's current JS challenges cannot be solved without a JS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ffmpeg \
-        deno \
         curl \
+        unzip \
         ca-certificates \
         tzdata \
     && rm -rf /var/lib/apt/lists/*
+
+ARG TARGETARCH
+RUN case "${TARGETARCH}" in \
+        amd64) DENO_ARCH="x86_64" ;; \
+        arm64) DENO_ARCH="aarch64" ;; \
+        *) echo "unsupported architecture: ${TARGETARCH}" && exit 1 ;; \
+    esac \
+    && curl -fsSL -o /tmp/deno.zip \
+        "https://github.com/denoland/deno/releases/download/${DENO_VERSION}/deno-${DENO_VERSION}-linux-${DENO_ARCH}.zip" \
+    && unzip -o /tmp/deno.zip -d /usr/local/bin \
+    && chmod +x /usr/local/bin/deno \
+    && rm /tmp/deno.zip \
+    && deno --version | head -1
 
 WORKDIR /app
 COPY requirements.txt /app/requirements.txt
