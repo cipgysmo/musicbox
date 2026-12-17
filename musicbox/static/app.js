@@ -134,6 +134,7 @@ function currentOptions() {
     normalize: $("#dlNormalize").checked,
     smart_tags: $("#dlSmartTags").checked,
     split_chapters: $("#dlSplit").checked,
+    skip_existing: !$("#dlForce").checked,
   };
 }
 $("#probeBtn").addEventListener("click", async () => {
@@ -267,7 +268,10 @@ async function loadLibrary() {
     toast(e.message, "err");
   }
 }
-$("#libSearch").addEventListener("input", () => clearTimeout(window._lt), );
+$("#libSearch").addEventListener("input", () => {
+  clearTimeout(window._lt);
+  window._lt = setTimeout(loadLibrary, 400);
+});
 $("#libSearch").addEventListener("change", loadLibrary);
 $("#libRefresh").addEventListener("click", loadLibrary);
 $("#libDest").addEventListener("change", loadLibrary);
@@ -444,7 +448,10 @@ function fillSettings() {
   $("#setSkip").checked = !!d.skip_existing;
   $("#setSplit").checked = !!d.split_chapters;
   $("#setConcurrency").value = INFO.concurrency;
-  $("#setToken").value = INFO.auth_required ? "" : "";
+  $("#setToken").value = "";
+  $("#setToken").placeholder = INFO.auth_required
+    ? "token is set - saving blank DISABLES auth"
+    : "not set - auth disabled";
   $("#dlFormat").value = d.format;
   $("#dlQuality").value = d.quality;
   $("#dlNormalize").checked = !!d.normalize;
@@ -483,6 +490,9 @@ $("#setSave").addEventListener("click", async () => {
 });
 $("#tokenSave").addEventListener("click", async () => {
   const t = $("#setToken").value.trim();
+  if (!t && INFO.auth_required && !confirm("Save a blank token? This disables authentication for the whole library.")) {
+    return;
+  }
   try {
     await api("/api/settings", { method: "PUT", body: { token: t } });
     localStorage.setItem("musicbox.token", t);

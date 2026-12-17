@@ -69,6 +69,7 @@
         <label class="switch"><input type="checkbox" id="dlNormalize"><span>Loudness normalise</span></label>
         <label class="switch"><input type="checkbox" id="dlSmartTags" checked><span>Split “Artist - Title”</span></label>
         <label class="switch"><input type="checkbox" id="dlSplit"><span>Split chapters into tracks</span></label>
+        <label class="switch"><input type="checkbox" id="dlForce"><span>Force re-download</span></label>
         <div class="grow"></div>
         <button id="probeBtn">Look up first</button>
         <button id="addBtn" class="primary">Add to queue</button>
@@ -209,7 +210,7 @@
         <span class="muted" id="updateStatus"></span>
       </div>
       <div class="row wrap controls">
-        <label>Access token <input id="setToken" type="text" spellcheck="false"></label>
+        <label>Access token <input id="setToken" type="text" spellcheck="false" placeholder="blank = no auth (only safe on loopback)"></label>
         <button id="tokenSave">Save token</button>
       </div>
       <p class="muted" id="sysInfo"></p>

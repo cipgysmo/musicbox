@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
-import os
 import secrets
 import subprocess
 import sys
@@ -15,7 +14,7 @@ from typing import List, Optional
 
 import yt_dlp
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -26,13 +25,10 @@ from .destinations import mount as dest_mount
 from .destinations import unmount as dest_unmount
 from .queue import Job, JobOptions, QueueManager
 from .settings import (
-    DEFAULT_PORT,
     FORMATS,
     VERSION,
     Config,
-    Defaults,
     Destination,
-    ServerConfig,
     load_config,
     save_config,
 )
