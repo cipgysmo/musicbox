@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from . import library as lib
 from . import ytdl
 from .destinations import check as dest_check
+from .destinations import ensure_root
 from .destinations import mount as dest_mount
 from .destinations import unmount as dest_unmount
 from .queue import Job, JobOptions, QueueManager
@@ -152,6 +153,12 @@ from contextlib import asynccontextmanager  # noqa: E402
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    # Create destination folders up front so the UI reports them as usable on first run.
+    for dest in STATE.cfg.destinations:
+        try:
+            ensure_root(dest)
+        except OSError as exc:
+            print(f"[musicbox] could not create destination {dest.id}: {exc}")
     task = asyncio.create_task(scheduler())
     yield
     task.cancel()
@@ -164,7 +171,7 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
     lifespan=lifespan,
 )
-install_webdav(app, STATE.cfg)
+install_webdav(app, STATE.cfg, auth_dep=require_token)
 
 
 @app.get("/api/health")
@@ -369,6 +376,10 @@ async def add_destination(body: DestinationIn) -> dict:
             "auto_mount": body.smb_auto_mount,
         }
     STATE.cfg.destinations.append(dest)
+    try:
+        ensure_root(dest)
+    except OSError:
+        pass
     STATE.save()
     return {"ok": True, "id": dest.id}
 

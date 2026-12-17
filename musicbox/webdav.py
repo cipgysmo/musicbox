@@ -15,7 +15,7 @@ from typing import Optional
 from urllib.parse import quote, unquote
 from xml.etree import ElementTree as ET
 
-from fastapi import FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Request, Response
 from starlette.responses import StreamingResponse
 
 from .destinations import safe_join
@@ -140,10 +140,13 @@ def file_response(
     return StreamingResponse(reader(), status_code=status, media_type=ctype, headers=headers)
 
 
-def install_webdav(app: FastAPI, cfg: Config) -> None:
+def install_webdav(app: FastAPI, cfg: Config, auth_dep=None) -> None:
+    deps = [Depends(auth_dep)] if auth_dep is not None else []
+
     @app.options("/dav")
     @app.options("/dav/{web_path:path}")
     async def dav_options(request: Request, web_path: str = "") -> Response:
+        # OPTIONS stays open so clients can discover DAV support before authenticating.
         return Response(
             status_code=200,
             headers={
@@ -153,8 +156,12 @@ def install_webdav(app: FastAPI, cfg: Config) -> None:
             },
         )
 
-    @app.api_route("/dav", methods=["PROPFIND", "GET", "HEAD"])
-    @app.api_route("/dav/{web_path:path}", methods=["PROPFIND", "GET", "HEAD", "DELETE", "MKCOL"])
+    @app.api_route("/dav", methods=["PROPFIND", "GET", "HEAD"], dependencies=deps)
+    @app.api_route(
+        "/dav/{web_path:path}",
+        methods=["PROPFIND", "GET", "HEAD", "DELETE", "MKCOL"],
+        dependencies=deps,
+    )
     async def dav(request: Request, web_path: str = "") -> Response:
         method = request.method
         dest_id, path = _resolve(cfg, web_path)
@@ -201,6 +208,7 @@ def install_webdav(app: FastAPI, cfg: Config) -> None:
 def _rel(cfg: Config, dest_id: str, path: Path) -> str:
     root = cfg.get_destination(dest_id).root
     try:
-        return path.relative_to(root).as_posix()
+        rel = path.relative_to(root).as_posix()
+        return "" if rel == "." else rel
     except ValueError:
         return ""
